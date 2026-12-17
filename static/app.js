@@ -2,8 +2,8 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clone = value => JSON.parse(JSON.stringify(value));
-const styleKeys = ['font','fontSize','dotSize','dotGap','sectionGap','height','bottom','margin','active','inactive','background','solid','rule','logo','slideNumbers'];
-const numberKeys = new Set(['fontSize','dotSize','dotGap','sectionGap','height','bottom','margin']);
+const styleKeys = ['font','fontSize','dotSize','dotGap','labelDotGap','sectionGap','height','bottom','margin','active','inactive','background','solid','rule','logo','slideNumbers','lockFooter'];
+const numberKeys = new Set(['fontSize','dotSize','dotGap','labelDotGap','sectionGap','height','bottom','margin']);
 let deck = null, sections = [], resetAt = [], style = {}, selected = new Set(), current = 1, anchor = null, editing = null;
 let history = [], previewSVG = '', previewTimer, previewVersion = 0, renderTimer, toastTimer, busy = false;
 
@@ -20,11 +20,21 @@ async function post(path, body, raw = false, extraHeaders = {}) {
   return response;
 }
 function config() { return {version:3, sections:clone(sections), resetAt:[...resetAt], style:clone(style)}; }
+function project() { return {...config(),footers:$('writeFooters').checked,workspace:Studio.workspace(),filename:deck.filename,slideCount:deck.slides.length}; }
 function remember() {
   if (!deck) return;
-  try { localStorage.setItem('slide-sections:' + deck.fingerprint, JSON.stringify(config())); } catch (_) { /* Storage is optional. */ }
+  try { localStorage.setItem('slide-sections:' + deck.fingerprint, JSON.stringify(project())); } catch (_) { Studio.storageWarning(); }
 }
-function checkpoint() { history.push(config()); if (history.length > 40) history.shift(); $('undo').disabled = false; }
+let redoStack=[];
+function checkpoint(){history.push(project());if(history.length>40)history.shift();redoStack=[];undoButtons();}
+function undoButtons(){$('undo').disabled=$('editUndo').disabled=!history.length;$('editRedo').disabled=!redoStack.length;}
+function travel(from,to){
+  if(!from.length)return;
+  to.push(project());const prior=from.pop();
+  sections=prior.sections;resetAt=prior.resetAt||[];style=prior.style;$('writeFooters').checked=prior.footers!==false;
+  Studio.restore(prior.workspace);resetForm();syncStyleInputs();updateAll();undoButtons();
+}
+function canExport(){return !$('writeFooters').checked || sections.length || style.logo || style.slideNumbers || Studio.hasChanges();}
 function sortedSections() { sections.sort((a,b) => a.slides[0] - b.slides[0]); }
 function assignment(number) { return sections.find(s => s.slides.includes(number)); }
 function projectLabel(slide) {
@@ -81,7 +91,7 @@ function renderSections() {
   }).join('');
   const included=new Set(sections.flatMap(s=>s.slides)).size;
   $('deckStat').textContent=`${deck.slides.length} slides · ${included} with navigation`;
-  $('export').disabled=!sections.length&&!style.logo&&!style.slideNumbers;
+  $('export').disabled=!canExport();
 }
 function slideOutline(slide) { return `<div class="outline"><strong>${esc(slide.title)}</strong><p>${esc(slide.excerpt || 'No additional slide text')}</p></div>`; }
 function slidePicture(slide, full=false) {
@@ -101,6 +111,20 @@ function queuePreview() {
   clearTimeout(previewTimer); previewVersion++;
   previewTimer=setTimeout(() => refreshPreview(previewVersion),100);
 }
+function showSpacingPreview() {
+  const group = $('footerPreview').querySelector('g[data-preview-box]');
+  const preview = $('spacingPreview');
+  preview.replaceChildren();
+  preview.hidden = !group;
+  if (!group) return;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox',group.dataset.previewBox);
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label','Current section spacing');
+  svg.append(group.cloneNode(true));
+  preview.style.backgroundColor = style.solid ? style.background : '#fff';
+  preview.append(svg);
+}
 async function refreshPreview(version) {
   if (!deck) return;
   $('previous').disabled=current<=1; $('next').disabled=current>=deck.slides.length;
@@ -112,12 +136,16 @@ async function refreshPreview(version) {
     const result=await (await post('/api/preview',{id:deck.id,config:config(),current})).json();
     if (version!==previewVersion) return;
     previewSVG=result.svg; $('footerPreview').innerHTML=result.footer;
-    $('fitError').hidden=true; $('export').disabled=!sections.length&&!style.logo&&!style.slideNumbers;
+    showSpacingPreview();
+    Studio.footer(previewSVG);$('appearanceError').hidden=true;
+    $('fitError').hidden=true; $('export').disabled=!canExport();
     if ($('previewDialog').open) renderFullSlide();
   } catch(error) {
     if(version!==previewVersion)return;
     previewSVG=''; $('footerPreview').innerHTML='<span>Adjust the footer settings to continue.</span>';
-    $('fitError').textContent=error.message; $('fitError').hidden=false; $('export').disabled=true;
+    $('spacingPreview').hidden=true;
+    $('appearanceError').textContent=error.message; $('appearanceError').hidden=false;
+    $('fitError').textContent=error.message; $('fitError').hidden=false; $('export').disabled=$('writeFooters').checked;Studio.footer('',error.message);
     if ($('previewDialog').open) renderFullSlide();
   }
 }
@@ -128,7 +156,7 @@ function setCurrent(number) {
 }
 function renderFullSlide() {
   const slide=deck.slides[current-1]; $('dialogTitle').textContent=`Slide ${current} · ${slide.title}`;
-  $('fullSlide').innerHTML=slidePicture(slide,true) + previewSVG;
+  $('fullSlide').innerHTML=slidePicture(slide,true) + ($('writeFooters').checked?previewSVG:'');
 }
 function fullPreview() { renderFullSlide(); $('previewDialog').showModal(); }
 async function pollRender(id) {
@@ -139,7 +167,7 @@ async function pollRender(id) {
     if(!deck || deck.id!==id)return;
     const changed=deck.renderStatus!==status.renderStatus;
     Object.assign(deck,status); $('renderStatus').textContent=status.renderMessage;
-    if(changed){renderGrid();if($('previewDialog').open)renderFullSlide();}
+    if(changed){Studio.film();renderGrid();if($('previewDialog').open)renderFullSlide();}
     if(['queued','rendering'].includes(status.renderStatus)) renderTimer=setTimeout(()=>pollRender(id),1800);
   } catch (_) { $('renderStatus').textContent='Slide outlines are available. Reopen the deck to retry thumbnails.'; }
 }
@@ -156,14 +184,19 @@ async function loadDeck(file, demo=false) {
     try { const local=JSON.parse(localStorage.getItem('slide-sections:'+deck.fingerprint));if(local?.sections)setup=local; } catch (_) {}
     if(setup?.sections){sections=clone(setup.sections);resetAt=[...new Set(setup.resetAt||[])].sort((a,b)=>a-b);style=SectionModel.restoreStyle(setup,deck.defaults);}
     else if(deck.nativeSections.length){sections=clone(deck.nativeSections);toast('Imported the sections already in your PowerPoint.');}
-    $('landing').hidden=true;$('editor').hidden=false;$('export').hidden=false;$('filename').textContent=deck.filename;
+    $('landing').hidden=true;$('editor').hidden=false;$('export').hidden=false;
+    $('filename').textContent=deck.filename;
+    $('filename').title=deck.filename;
     $('slideTotal').textContent=`/ ${deck.slides.length}`;$('previewSlide').max=deck.slides.length;
     $('rangeInput').value='';$('search').value='';$('resetSlide').value='';$('undo').disabled=true;
     document.documentElement.style.setProperty('--aspect',`${deck.width}/${deck.height}`);
     resetForm();syncStyleInputs();
     $('templateHint').textContent=`${deck.templateDetected ? 'Matched to this deck’s footer line' : 'Based on your Scripps template'} · ${deck.defaults.height.toFixed(1)} pt high. Navigation leaves room for the logo and slide number.`;
-    if(demo && !sections.length){selected=new Set([1,2,3,4,5]);current=3;$('sectionName').value='Motivation';}
-    $('previewSlide').value=current;updateAll();pollRender(deck.id);window.scrollTo({top:0,behavior:'instant'});
+    if(demo){
+      current=3;
+      if(!sections.length)sections=[{name:'Motivation',slides:[1,2,3,4,5]}];
+    }
+    $('previewSlide').value=current;redoStack=[];undoButtons();$('writeFooters').checked=setup?.footers!==false;Studio.open(setup?.workspace,demo);updateAll();pollRender(deck.id);window.scrollTo({top:0,behavior:'instant'});
     if(deck.saved)toast('Restored the section setup from this presentation.');
   }catch(error){toast(error.message,true);}finally{setBusy(false);$('file').value='';}
 }
@@ -220,29 +253,55 @@ $('previewSlide').onchange=()=>{const n=Number($('previewSlide').value);setCurre
 $('previewSlide').oninput=()=>{const n=Number($('previewSlide').value);if(Number.isInteger(n)&&n>=1&&n<=deck.slides.length)setCurrent(n);};
 $('fullPreview').onclick=fullPreview;$('closePreview').onclick=()=>$('previewDialog').close();
 $('previewDialog').addEventListener('click',event=>{if(event.target===$('previewDialog'))$('previewDialog').close();});
-for(const key of styleKeys)$(key).addEventListener('change',()=>{checkpoint();style[key]=typeof style[key]==='boolean'?$(key).checked:numberKeys.has(key)?Number($(key).value):$(key).value;queuePreview();remember();});
+for (const key of styleKeys) {
+  const field = $(key);
+  let hasSnapshot = false;
+  function applyValue() {
+    const value = field.type === 'checkbox' ? field.checked : numberKeys.has(key) ? Number(field.value) : field.value;
+    if (value === style[key]) return;
+    if (!hasSnapshot) checkpoint();
+    hasSnapshot = true;
+    style[key] = value;
+    queuePreview();
+    remember();
+  }
+  // Preview typing and steppers immediately, with one undo step per edit.
+  if (key === 'labelDotGap') field.addEventListener('input', () => {
+    if (field.value !== '') applyValue();
+  });
+  field.addEventListener('change', () => {
+    if (key === 'labelDotGap' && field.value === '') field.value = style[key];
+    applyValue();
+    hasSnapshot = false;
+  });
+  field.addEventListener('blur', () => { hasSnapshot = false; });
+}
 $('resetStyle').onclick=()=>{checkpoint();style=clone(deck.defaults);syncStyleInputs();queuePreview();remember();};
-$('undo').onclick=()=>{if(!history.length)return;const previous=history.pop();sections=previous.sections;resetAt=previous.resetAt||[];style=previous.style;resetForm();syncStyleInputs();updateAll();$('undo').disabled=!history.length;toast('Last change undone.');};
+$('undo').onclick=$('editUndo').onclick=()=>travel(history,redoStack);
+$('editRedo').onclick=()=>travel(redoStack,history);
 $('export').onclick=async()=>{
-  if(!deck||busy)return;setBusy(true,'Creating your PowerPoint…');
-  try{const response=await post('/api/export',{id:deck.id,config:config()});download(await response.blob(),deck.filename.replace(/\.pptx$/i,'')+'-sections.pptx');if(!window.slideSectionsNative)toast('Exported. Your footer is editable in PowerPoint.');}catch(error){toast(error.message,true);}finally{setBusy(false);}
+  if(!deck||busy)return;
+  if(document.activeElement?.matches('#inspector input,#inspector textarea'))document.activeElement.blur();
+  setBusy(true,'Creating your PowerPoint…');
+  try{const response=await post('/api/export',{id:deck.id,config:project()});download(await response.blob(),deck.filename.replace(/\.pptx$/i,'')+'-edited.pptx');if(!window.slideSectionsNative)toast('Exported a new PowerPoint copy.');}catch(error){toast(error.message,true);}finally{setBusy(false);}
 };
 $('saveProject').onclick=()=>{download(new Blob([JSON.stringify({version:3,filename:deck.filename,slideCount:deck.slides.length,...config()},null,2)],{type:'application/json'}),deck.filename.replace(/\.pptx$/i,'')+'-sections.json');if(!window.slideSectionsNative)toast('Section setup saved.');};
 $('loadProject').onclick=()=>$('projectFile').click();
 $('projectFile').onchange=async()=>{
   const file=$('projectFile').files[0];if(!file)return;
   try{
-    if(file.size>2*1024*1024)throw new Error('Choose a section setup JSON file smaller than 2 MB.');
+    if(file.size>150*1024*1024)throw new Error('Choose a project smaller than 150 MB.');
     const setup=JSON.parse(await file.text());
     if(setup.slideCount && setup.slideCount!==deck.slides.length)throw new Error(`This setup is for ${setup.slideCount} slides; your deck has ${deck.slides.length}.`);
-    const candidate={sections:setup.sections,resetAt:setup.resetAt||[],style:SectionModel.restoreStyle(setup,deck.defaults)};
+    if(setup.workspace)await post('/api/validate-edits',{id:deck.id,workspace:setup.workspace});
+    const candidate={sections:setup.sections||[],resetAt:setup.resetAt||[],style:SectionModel.restoreStyle(setup,deck.defaults)};
     const checked=await (await post('/api/preview',{id:deck.id,config:candidate,current})).json();
-    checkpoint();sections=clone(checked.config.sections);resetAt=checked.config.resetAt;style=checked.config.style;sortedSections();resetForm();syncStyleInputs();updateAll();toast('Section setup loaded.');
+    checkpoint();if(setup.workspace){$('writeFooters').checked=setup.footers!==false;Studio.restore(setup.workspace)}sections=clone(checked.config.sections);resetAt=checked.config.resetAt;style=checked.config.style;sortedSections();resetForm();syncStyleInputs();updateAll();toast(setup.workspace?'Editing project loaded.':'Section setup loaded.');
   }catch(error){toast(error.message,true);}finally{$('projectFile').value='';}
 };
 document.addEventListener('keydown',event=>{
-  if(!deck||/INPUT|TEXTAREA/.test(event.target.tagName))return;
-  if((event.metaKey||event.ctrlKey)&&event.key==='z'){event.preventDefault();$('undo').click();}
+  if(!deck||/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)||$('studioDialog').open)return;
+  if((event.metaKey||event.ctrlKey)&&event.key==='z'){event.preventDefault();$(event.shiftKey?'editRedo':'undo').click();}
   if($('previewDialog').open && event.key==='ArrowRight')setCurrent(current+1);
   if($('previewDialog').open && event.key==='ArrowLeft')setCurrent(current-1);
 });

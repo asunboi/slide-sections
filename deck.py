@@ -20,10 +20,10 @@ R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 REL = 'http://schemas.openxmlformats.org/package/2006/relationships'
 MARKER = 'SlideSections.footer.v1'
 EMU = 12700
-DEFAULT_STYLE = dict(font='Arial', fontSize=14, dotSize=5, dotGap=3, sectionGap=18,
+DEFAULT_STYLE = dict(font='Arial', fontSize=14, dotSize=5, dotGap=3, labelDotGap=6, sectionGap=18,
                      height=(6858000 - 6326414) / EMU, bottom=0, margin=24, active='#111111',
                      inactive='#DDDDDD', background='#FFFFFF', solid=False, rule=True,
-                     logo=True, slideNumbers=True)
+                     logo=True, slideNumbers=True, lockFooter=True)
 LOGO_PATH = Path(__file__).resolve().parent / 'static' / 'template-logo.png'
 
 
@@ -296,18 +296,19 @@ def validate_config(config, count, width, height):
     if not isinstance(config.get('style', {}), dict):
         raise ValueError('Invalid footer style.')
     style.update({k: v for k, v in config.get('style', {}).items() if k in style})
-    bounds = dict(fontSize=(6, 36), dotSize=(2, 12), dotGap=(1, 15), sectionGap=(0, 144),
+    bounds = dict(fontSize=(6, 36), dotSize=(2, 12), dotGap=(1, 15), labelDotGap=(0, 144), sectionGap=(0, 144),
                   height=(24, min(160, height / 2)), bottom=(0, height / 3), margin=(0, width / 3))
     for key, (lo, hi) in bounds.items():
         value = style[key]
         if type(value) not in (int, float) or not math.isfinite(value) or not lo <= value <= hi:
-            raise ValueError(f'{key} must be between {lo:g} and {hi:g} points.')
+            label = 'Label-to-dot gap' if key == 'labelDotGap' else key
+            raise ValueError(f'{label} must be between {lo:g} and {hi:g} points.')
     for key in ('active', 'inactive', 'background'):
         if not isinstance(style[key], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', style[key]):
             raise ValueError(f'Invalid {key} color.')
     if not isinstance(style['font'], str) or not style['font'].strip() or len(style['font']) > 80:
         raise ValueError('Choose a font name of 1–80 characters.')
-    for key in ('solid', 'rule', 'logo', 'slideNumbers'):
+    for key in ('solid', 'rule', 'logo', 'slideNumbers', 'lockFooter'):
         if type(style[key]) is not bool:
             raise ValueError(f'{key} must be true or false.')
     return dict(version=3, sections=sections, style=style, resetAt=resets)
@@ -357,8 +358,14 @@ def layout(config, width, height, current=1, assets=None):
     y = height - s['bottom'] - s['height']
     if y < 0:
         raise ValueError('The footer is outside the slide. Reduce its height or bottom inset.')
-    if sections and s['fontSize'] * 1.3 + s['dotSize'] + 15 > s['height']:
-        raise ValueError('Increase footer height or reduce label size so the dots fit beneath the labels.')
+    label_y = y + 8
+    label_height = s['fontSize'] * 1.3
+    dot_y = label_y + label_height + s['labelDotGap']
+    # Keep the dot stroke clear of the bottom edge.
+    required_height = 8 + label_height + s['labelDotGap'] + s['dotSize'] + 1
+    if sections and required_height > s['height'] + 1e-8:
+        minimum = math.ceil(required_height * 10) / 10
+        raise ValueError(f'The dots need a footer at least {minimum:g} pt high. Reduce the label-to-dot gap or size, or increase footer height.')
     logo = assets.get('logo') or (geometry['logo'] if s.get('logo') else None)
     number = assets.get('number') or (geometry['number'] if s.get('slideNumbers') else None)
     left = max(s['margin'], logo['x'] + logo['w'] + 12) if logo else s['margin']
@@ -373,7 +380,7 @@ def layout(config, width, height, current=1, assets=None):
     x, groups = left, []
     for sec, w in zip(sections, widths):
         groups.append(dict(name=sec['name'], slides=sec['slides'], x=x, width=w,
-                           labelY=y + 8, dotY=y + 8 + s['fontSize'] * 1.3 + 6))
+                           labelY=label_y, labelHeight=label_height, dotY=dot_y))
         x += w + gap
     return dict(y=y, height=s['height'], groups=groups, left=left, right=right, logo=logo, number=number)
 
@@ -406,12 +413,17 @@ def preview_svg(config, width, height, current, crop=False, assets=None):
         for g in boxes['groups']:
             active = current in g['slides']
             color = s['active'] if active else s['inactive']
+            if crop and active:
+                # Reuse the exact rendered section beside the spacing controls.
+                parts.append(f'<g data-preview-box="{g["x"] - 2} {boxes["y"]} {g["width"] + 4} {s["height"]}">')
             parts.append(f'<text x="{g["x"]}" y="{g["labelY"] + s["fontSize"] * .92}" font-family="{escape(s["font"], quote=True)}" font-size="{s["fontSize"]}" fill="{color}">{escape(g["name"])}</text>')
             for i, slide in enumerate(g['slides']):
                 x = g['x'] + i * (s['dotSize'] + s['dotGap']) + s['dotSize'] / 2
                 cy = g['dotY'] + s['dotSize'] / 2
                 fill = color if slide == current else 'none'
                 parts.append(f'<circle cx="{x}" cy="{cy}" r="{s["dotSize"] / 2}" fill="{fill}" stroke="{color}" stroke-width="0.65"/>')
+            if crop and active:
+                parts.append('</g>')
     if boxes['logo'] and (crop or not assets.get('logo')):
         b = boxes['logo']
         source = b.get('image') or 'data:image/png;base64,' + base64.b64encode(LOGO_PATH.read_bytes()).decode()
@@ -445,7 +457,10 @@ def footer_xml(config, width, height, current, start_id, assets=None, logo_rid=N
     s, boxes = config['style'], layout(config, width, height, current, assets)
     assigned = any(current in section['slides'] for section in config['sections'])
     meta = escape(json.dumps(config, ensure_ascii=False, separators=(',', ':')), quote=True)
-    group = [f'<p:grpSp xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}"><p:nvGrpSpPr><p:cNvPr id="{start_id}" name="{MARKER}" descr="{meta}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>',
+    # One native group lock lets the entire generated footer be unlocked together.
+    locks = ('<a:grpSpLocks noGrp="1" noUngrp="1" noSelect="1" noRot="1" noMove="1" noResize="1"/>'
+             if s['lockFooter'] else '')
+    group = [f'<p:grpSp xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}"><p:nvGrpSpPr><p:cNvPr id="{start_id}" name="{MARKER}" descr="{meta}"/><p:cNvGrpSpPr>{locks}</p:cNvGrpSpPr><p:nvPr/></p:nvGrpSpPr>',
              f'<p:grpSpPr><a:xfrm><a:off x="0" y="{round(boxes["y"] * EMU)}"/><a:ext cx="{round(width * EMU)}" cy="{round(s["height"] * EMU)}"/><a:chOff x="0" y="{round(boxes["y"] * EMU)}"/><a:chExt cx="{round(width * EMU)}" cy="{round(s["height"] * EMU)}"/></a:xfrm></p:grpSpPr>']
     sid = start_id
     def add(*args, **kwargs):
@@ -458,7 +473,7 @@ def footer_xml(config, width, height, current, start_id, assets=None, logo_rid=N
         add('Footer top rule', s['margin'], boxes['y'], width - 2 * s['margin'], .5, fill='#E6E6E6')
     for g in boxes['groups'] if assigned else []:
         color = s['active'] if current in g['slides'] else s['inactive']
-        add(f'Section: {g["name"]}', g['x'], g['labelY'], g['width'], s['fontSize'] * 1.3,
+        add(f'Section: {g["name"]}', g['x'], g['labelY'], g['width'], g['labelHeight'],
             text=g['name'], line=color, font=s['font'], size=s['fontSize'])
         for i, slide in enumerate(g['slides']):
             add(f'Slide {slide}' + (' (current)' if slide == current else ''),

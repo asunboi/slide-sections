@@ -3,7 +3,7 @@ import io
 import copy
 import unittest
 import zipfile
-from deck import (A, P, MARKER, Deck, DEFAULT_STYLE as TEMPLATE_STYLE, demo_deck, descendants,
+from deck import (A, P, MARKER, Deck, DEFAULT_STYLE as TEMPLATE_STYLE, demo_deck, descendants, shape_box,
                   export_deck, first, managed_groups, preview_svg, validate_config, validate_layouts, layout, xml)
 
 
@@ -196,5 +196,64 @@ class FooterTests(unittest.TestCase):
             with self.assertRaises(ValueError):validate_config(dict(sections=[],resetAt=invalid),15,960,540)
         for invalid in [-1,145,float('nan')]:
             with self.assertRaises(ValueError):validate_config(dict(sections=[],style=dict(sectionGap=invalid)),15,960,540)
+
+    def test_vertical_gap_moves_only_dots_in_preview_and_export(self):
+        sections = [dict(name='Motivation', slides=[1,2]), dict(name='Results', slides=[3,4])]
+        positions = []
+        for gap in [6, 1.5, 0]:
+            cfg = validate_config(dict(sections=sections, style=dict(labelDotGap=gap)), 15, 960, 540)
+            preview = xml(preview_svg(cfg, 960, 540, 1, crop=True))
+            result = Deck(export_deck(Deck(self.source), cfg))
+            self.assertEqual(result.saved['style']['labelDotGap'], gap)
+            group = managed_groups(xml(result.zip.read(result.paths[0])))[0]
+            boxes = {first(s,P,'cNvPr').getAttribute('name'):shape_box(s) for s in descendants(group,P,'sp')}
+            label, dot = boxes['Section: Motivation'], boxes['Slide 1 (current)']
+            self.assertAlmostEqual(dot['y'] - label['y'] - label['h'], gap, places=3)
+            self.assertAlmostEqual(float(preview.getElementsByTagName('circle')[0].getAttribute('cy')),
+                                   dot['y'] + dot['h']/2, places=3)
+            self.assertAlmostEqual(boxes['Slide 3']['y'], dot['y'])
+            positions.append((label, boxes['Section: Results'], dot['x'], boxes['Slide 2']['x']))
+        self.assertEqual(positions[0],positions[1])
+        self.assertEqual(positions[0],positions[2])
+
+    def test_legacy_setup_exports_one_locked_group_and_can_be_unlocked(self):
+        legacy = dict(sections=[dict(name='A',slides=[1,2]),dict(name='B',slides=[3])],style=dict(solid=True))
+        locked = Deck(export_deck(Deck(self.source),legacy))
+        self.assertEqual(locked.saved['style']['labelDotGap'],6)
+        self.assertTrue(locked.saved['style']['lockFooter'])
+        for path in locked.paths:
+            groups = managed_groups(xml(locked.zip.read(path)))
+            self.assertEqual(len(groups),1)
+            self.assertFalse(descendants(groups[0],P,'grpSp'))
+            locks = descendants(groups[0],A,'grpSpLocks')
+            self.assertEqual(len(locks),1)
+            self.assertEqual(locks[0].parentNode.localName,'cNvGrpSpPr')
+            for key in ['noMove','noResize','noRot','noUngrp','noGrp','noSelect']:
+                self.assertEqual(locks[0].getAttribute(key),'1')
+        names = [n.getAttribute('name') for n in descendants(managed_groups(xml(locked.zip.read(locked.paths[0])))[0],P,'cNvPr')]
+        for name in ['Section: A','Section: B','Slide 1 (current)','Slide 3','Footer top rule',
+                     'Footer background','Slide number','Template logo']:
+            self.assertIn(name,names)
+        cfg = copy.deepcopy(locked.saved)
+        cfg['style'].update(lockFooter=False,labelDotGap=2)
+        unlocked = Deck(export_deck(locked,cfg))
+        self.assertFalse(unlocked.saved['style']['lockFooter'])
+        self.assertEqual(unlocked.saved['style']['labelDotGap'],2)
+        for path in unlocked.paths:
+            groups = managed_groups(xml(unlocked.zip.read(path)))
+            self.assertEqual(len(groups),1)
+            self.assertFalse(descendants(groups[0],A,'grpSpLocks'))
+
+    def test_invalid_and_oversized_label_gaps(self):
+        for style in [dict(labelDotGap=-1),dict(labelDotGap=float('nan')),dict(labelDotGap=True),dict(lockFooter='yes')]:
+            with self.assertRaises(ValueError):
+                validate_config(dict(sections=[],style=style),15,960,540)
+        cfg=validate_config(dict(sections=[dict(name='A',slides=[1])],style=dict(labelDotGap=12)),15,960,540)
+        with self.assertRaisesRegex(ValueError,'label-to-dot gap'):
+            preview_svg(cfg,960,540,1)
+        with self.assertRaisesRegex(ValueError,'label-to-dot gap'):
+            export_deck(Deck(self.source),cfg)
+        cfg['style']['height']=48
+        self.assertIn('<circle',preview_svg(cfg,960,540,1))
 
 if __name__=='__main__':unittest.main(verbosity=2)

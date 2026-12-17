@@ -33,7 +33,7 @@ def main():
         resources.mkdir(parents=True)
         server=resources/'server'
         server.mkdir()
-        for name in ['app.py','deck.py']:
+        for name in ['app.py','deck.py','studio.py','plots.py','builds.py']:
             shutil.copy2(ROOT/name,server/name)
         shutil.copytree(ROOT/'static',server/'static')
         (app/'Contents/Info.plist').write_bytes(plistlib.dumps({
@@ -42,8 +42,8 @@ def main():
             'CFBundleIdentifier':'local.alexsun.slidesections',
             'CFBundleExecutable':'SlideSections',
             'CFBundlePackageType':'APPL',
-            'CFBundleShortVersionString':'1.2',
-            'CFBundleVersion':'3',
+            'CFBundleShortVersionString':'2.0.0',
+            'CFBundleVersion':'6',
             'CFBundleIconFile':'AppIcon',
             'LSMinimumSystemVersion':'13.0',
             'NSHighResolutionCapable':True,

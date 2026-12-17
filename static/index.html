@@ -1,20 +1,67 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Slide Sections</title><link rel="stylesheet" href="/style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Slide Sections</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/studio.css"></head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/" aria-label="Slide Sections home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Slide Sections<span class="local">LOCAL</span></a>
+  <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Slide Sections<span class="local">LOCAL</span></div>
   <div class="header-actions"><span id="filename"></span><button id="open" class="button secondary">Open PowerPoint <span aria-hidden="true">↗</span></button><button id="export" class="button primary" hidden disabled>Export .pptx <span aria-hidden="true">↓</span></button></div>
 </header>
 <input id="file" type="file" accept=".pptx" hidden><input id="projectFile" type="file" accept=".json" hidden>
 <main id="landing">
-  <div class="intro"><span class="eyebrow">A LITTLE ORIENTATION GOES A LONG WAY</span><h1>Every slide.<br>A sense of place.</h1><p>Turn a deck into a guided story. Select slides, name your sections,<br class="wide"> and give every slide a simple progress footer.</p></div>
-  <div class="reference" aria-label="Example footer"><div class="ref-section active">Motivation<div class="dots"><i></i><i></i><i class="filled"></i><i></i><i></i></div></div><div class="ref-section">In Vivo Benchmarking<div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="ref-section">Scaling Analysis<div class="dots"><i></i><i></i><i></i><i></i></div></div><div class="ref-section">Summary<div class="dots"><i></i><i></i></div></div></div>
-  <div id="dropzone" class="dropzone"><span class="upload-icon" aria-hidden="true">↑</span><h2>Start with your PowerPoint</h2><p>Drop a .pptx here, or choose a file.</p><button id="choose" class="button primary">Choose presentation</button><span class="file-note">Processed on this computer · Your original stays intact</span></div>
-  <button id="demo" class="text-button demo">Just exploring? Try a sample deck <span aria-hidden="true">→</span></button>
-  <div class="steps"><div><span>01</span><strong>Select your slides</strong><p>Click a few slides or enter a range.</p></div><div><span>02</span><strong>Name the section</strong><p>Five slides in “Motivation”? Five dots.</p></div><div><span>03</span><strong>Export your deck</strong><p>Editable labels, circles, and current-slide highlights.</p></div></div>
+  <div id="dropzone" class="welcome">
+    <div class="welcome-copy"><span class="eyebrow">SCIENTIFIC SLIDE EDITOR</span>
+      <h1>Fine-tune your<br>figures and slides.</h1>
+      <p>Work through animations one click at a time. Edit charts, arrange figures, and add section footers to your PowerPoint.</p>
+      <div class="welcome-actions"><button id="choose" class="button primary">Choose presentation <span>↗</span></button><button id="demo" class="text-button">Try the sample deck →</button></div>
+      <div class="file-note">Drop a .pptx here  ·  Files stay on your Mac</div>
+    </div>
+    <div class="art" aria-hidden="true">
+      <div class="stack-card"></div><div class="stack-card"></div>
+      <div class="paper-card">
+        <div class="paper-title">The two groups peak at different times</div>
+        <svg viewBox="0 0 400 196">
+          <path d="M36 25V165H376" fill="none" stroke="#61736c"/>
+          <path d="M36 60H375M36 95H375M36 130H375" stroke="#e3e9e6" stroke-dasharray="4 4"/>
+          <g fill="#286f99" stroke="#286f99"><path d="M48 146L100 112L152 37L204 68L256 104L308 127L360 139" fill="none" stroke-width="3"/>
+          <circle cx="48" cy="146" r="4"/><circle cx="100" cy="112" r="4"/><circle cx="152" cy="37" r="5"/><circle cx="204" cy="68" r="4"/><circle cx="256" cy="104" r="4"/><circle cx="308" cy="127" r="4"/><circle cx="360" cy="139" r="4"/></g>
+          <g fill="#c36430" stroke="#c36430"><path d="M48 153L100 145L152 134L204 106L256 32L308 73L360 102" fill="none" stroke-width="3"/>
+          <circle cx="48" cy="153" r="4"/><circle cx="100" cy="145" r="4"/><circle cx="152" cy="134" r="4"/><circle cx="204" cy="106" r="4"/><circle cx="256" cy="32" r="5"/><circle cx="308" cy="73" r="4"/><circle cx="360" cy="102" r="4"/></g>
+          <g text-anchor="middle" font-family="Arial" font-size="12"><text x="152" y="20" fill="#286f99">2 hours</text><text x="256" y="15" fill="#b9531d">4 hours</text><text x="204" y="184" fill="#63736b">Time</text></g>
+        </svg>
+        <div class="paper-foot"><span>Motivation<div class="dots"><i></i><i></i><i class="filled"></i><i></i><i></i></div></span><span>Results</span><span>Summary</span><span>3</span></div>
+      </div>
+    </div>
+  </div>
 </main>
+<nav id="modeBar" hidden aria-label="Editing mode">
+  <div class="seg"><button id="editMode">Edit slides</button><button id="footerMode">Section footers</button></div>
+  <div class="mode-actions"><button id="editUndo" disabled>↶ Undo</button><button id="editRedo" disabled>↷ Redo</button>
+    <button id="saveEdits">Save project ↓</button><button id="readEdits">Load project ↑</button></div>
+</nav>
+<main id="studio" hidden>
+  <aside class="film">
+    <div class="film-head"><strong>Slides</strong><span id="studioCount"></span></div>
+    <input type="search" id="findSlide" placeholder="Find a slide…" aria-label="Find slide or jump by number">
+    <div id="filmstrip"></div>
+  </aside>
+  <section class="desk" aria-label="Slide editor">
+    <div id="actions" class="tools">
+      <button data-act="text"><b>Ｔ</b> Text</button><button data-act="picture">＋ Image</button><button data-act="plot">＋ Chart</button>
+      <button data-act="rect">□ Box</button><button data-act="ellipse">○ Circle</button>
+      <button data-act="proof" class="render-btn">Preview ↗</button>
+    </div>
+    <div class="artboard-zone"><div id="artboard"></div></div>
+    <div id="stepper"></div>
+    <div class="desk-info"><span id="objectStatus" role="status"></span><span id="modelHint">Layout view · Preview to check formatting</span></div>
+    <div id="studioAlert" role="alert" hidden></div>
+  </section>
+  <aside id="inspector" aria-label="Object properties"></aside>
+</main>
+<input type="file" id="pictureFile" accept="image/png,image/jpeg" hidden>
+<dialog id="studioDialog"><div class="dialog-header"><strong id="modalTitle"></strong><button id="closeStudioDialog" class="icon-button" aria-label="Close">✕</button></div>
+<div id="modalContents"></div></dialog>
 <main id="editor" hidden>
+  <label class="footer-toggle"><input type="checkbox" checked id="writeFooters"> Apply section footers on export <span>Turn off to keep the original footer untouched.</span></label>
   <div class="editor-title"><div><span class="eyebrow">YOUR DECK, CONNECTED</span><h1>Build your section footer</h1></div><div class="deck-stat" id="deckStat"></div></div>
   <section class="preview-panel" aria-label="Live footer preview">
     <div class="panel-header"><div><strong>Footer preview</strong><span id="previewDescription">Name a section to get started</span></div><div class="preview-controls"><button id="previous" class="icon-button" aria-label="Previous preview slide">←</button><label for="previewSlide">Slide</label><input id="previewSlide" type="number" min="1" value="1" aria-label="Preview slide"><span id="slideTotal"></span><button id="next" class="icon-button" aria-label="Next preview slide">→</button><button id="fullPreview" class="button small secondary">Preview on slide</button></div></div>
@@ -33,7 +80,38 @@
       <form id="sectionForm"><label for="sectionName" id="formLabel">New section</label><input id="sectionName" maxlength="100" placeholder="e.g. Motivation" autocomplete="off" required><div id="selectionSummary" class="selection-summary">Select slides to add a section.</div><button id="addSection" class="button primary full" disabled>Create section <span aria-hidden="true">+</span></button><button id="cancelEdit" type="button" class="text-button" hidden>Cancel edit</button></form>
       </section>
       <section class="template-settings"><h2>Template footer</h2><p id="templateHint" class="hint">Navigation leaves room for the logo and slide number.</p><label class="check-label"><input id="logo" type="checkbox" checked>Add logo when missing</label><label class="check-label"><input id="slideNumbers" type="checkbox" checked>Add slide numbers when missing</label><p class="hint">Applies to every slide. Existing template elements are kept.</p></section>
-      <details id="appearance"><summary>Footer appearance <span aria-hidden="true">⌄</span></summary><div class="settings"><label>Font<input id="font" value="Arial" maxlength="80"></label><label class="section-gap">Section spacing <small>pt</small><input id="sectionGap" type="number" min="0" max="144" value="18"></label><div class="input-pair"><label>Label size <small>pt</small><input id="fontSize" type="number" min="6" max="36" step="0.5" value="14"></label><label>Dot size <small>pt</small><input id="dotSize" type="number" min="2" max="12" step="0.5" value="5"></label></div><div class="input-pair"><label>Dot gap <small>pt</small><input id="dotGap" type="number" min="1" max="15" step="0.5" value="3"></label><label>Footer height <small>pt</small><input id="height" type="number" min="24" max="160" step="any" value="41.857"></label></div><div class="input-pair"><label>Side margin <small>pt</small><input id="margin" type="number" min="0" value="24"></label><label>Bottom inset <small>pt</small><input id="bottom" type="number" min="0" value="0"></label></div><div class="colors"><label>Active<input id="active" type="color" value="#111111"></label><label>Inactive<input id="inactive" type="color" value="#dddddd"></label><label>Background<input id="background" type="color" value="#ffffff"></label></div><label class="check-label"><input id="solid" type="checkbox">Solid footer background</label><label class="check-label"><input id="rule" type="checkbox" checked>Thin line above footer</label><p class="hint">The background covers only the navigation area. The logo, slide number, and existing footer line stay visible.</p><button id="resetStyle" class="text-button" type="button">Use template defaults</button></div></details>
+      <details id="appearance">
+        <summary>Footer appearance <span aria-hidden="true">⌄</span></summary>
+        <div class="settings">
+          <label>Font<input id="font" value="Arial" maxlength="80"></label>
+          <div class="input-pair">
+            <label>Label size <small>pt</small><input id="fontSize" type="number" min="6" max="36" step="0.5" value="14"></label>
+            <label>Dot size <small>pt</small><input id="dotSize" type="number" min="2" max="12" step="0.5" value="5"></label>
+          </div>
+          <label class="section-gap">Label-to-dot gap <small>pt</small><input id="labelDotGap" type="number" min="0" max="144" step="0.5" value="6" aria-describedby="gapHelp"></label>
+          <p id="gapHelp" class="hint">Vertical space below the section name.</p>
+          <div id="spacingPreview" hidden></div>
+          <div id="appearanceError" class="inline-error" role="alert" hidden></div>
+          <div class="input-pair">
+            <label>Dot spacing <small>pt</small><input id="dotGap" type="number" min="1" max="15" step="0.5" value="3"></label>
+            <label>Section spacing <small>pt</small><input id="sectionGap" type="number" min="0" max="144" value="18"></label>
+          </div>
+          <div class="input-pair">
+            <label>Footer height <small>pt</small><input id="height" type="number" min="24" max="160" step="any" value="41.857"></label>
+            <label>Bottom inset <small>pt</small><input id="bottom" type="number" min="0" value="0"></label>
+          </div>
+          <label class="section-gap">Side margin <small>pt</small><input id="margin" type="number" min="0" value="24"></label>
+          <div class="colors"><label>Active<input id="active" type="color" value="#111111"></label><label>Inactive<input id="inactive" type="color" value="#dddddd"></label><label>Background<input id="background" type="color" value="#ffffff"></label></div>
+          <label class="check-label"><input id="solid" type="checkbox">Solid footer background</label>
+          <label class="check-label"><input id="rule" type="checkbox" checked>Thin line above footer</label>
+          <p class="hint">The background covers only the navigation area. The logo, slide number, and existing footer line stay visible.</p>
+          <button id="resetStyle" class="text-button" type="button">Use template defaults</button>
+        </div>
+      </details>
+      <div class="lock-setting">
+        <label class="check-label"><input id="lockFooter" type="checkbox" checked>Lock footer on export</label>
+        <p class="hint">Each slide’s new footer stays in one group. Turn off the lock to edit it in PowerPoint.</p>
+      </div>
       <div class="project-actions"><button id="saveProject" class="text-button">Save section setup ↓</button><button id="loadProject" class="text-button">Load section setup ↑</button><button id="undo" class="text-button" disabled>Undo last change</button></div>
     </aside>
     <section class="slide-area" aria-label="Slide selection"><div class="slide-toolbar"><div><h2>Your slides <span id="selectedCount"></span></h2><p class="hint">Click to select. Shift-click for a range. Unassigned slides keep the logo and slide number, without navigation dots.</p></div><div class="toolbar-actions"><button id="selectAll" class="text-button">Select all</button><button id="clearSelection" class="text-button">Clear</button></div></div><div class="range-row"><label for="rangeInput">Select a range</label><input id="rangeInput" placeholder="1–5, 8, 10–12" aria-label="Slide range"><button id="selectRange" class="button small secondary">Select</button><input id="search" type="search" placeholder="Find a slide…" aria-label="Find a slide"></div><div id="renderStatus" class="render-status" role="status">Preparing slide previews…</div><div id="slideGrid" class="slide-grid"></div><div id="noResults" class="hint" hidden>No slides match your search.</div></section>
@@ -42,6 +120,6 @@
 <div id="toast" role="status" hidden></div>
 <div id="busy" hidden><div class="busy-card"><span class="spinner"></span><strong id="busyText">Opening presentation…</strong><p>This stays on your computer.</p></div></div>
 <dialog id="previewDialog"><div class="dialog-header"><div><strong id="dialogTitle">Slide preview</strong><span>Footer placement preview</span></div><button id="closePreview" class="icon-button" aria-label="Close slide preview">✕</button></div><div id="fullSlide" class="full-slide"></div><div class="dialog-footer"><button id="dialogPrevious" class="button secondary">← Previous</button><p>Check that the footer has space beneath your content.</p><button id="dialogNext" class="button secondary">Next →</button></div></dialog>
-<footer class="app-footer">Made for the story you’re telling.<span>PowerPoint in. PowerPoint out.</span></footer>
-<script src="/section-model.js"></script><script src="/app.js"></script>
+
+<script src="/section-model.js"></script><script src="/app.js"></script><script src="/canvas.js"></script><script src="/studio.js"></script>
 </body></html>

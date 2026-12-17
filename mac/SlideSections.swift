@@ -21,25 +21,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         setupMenus()
+        setupWindow()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        startEngine()
+    }
+
+    func setupWindow(autosaveName: String = "SlideSectionsMainWindow") {
         let content = NSRect(x: 0, y: 0, width: 1280, height: 850)
         window = NSWindow(contentRect: content, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Slide Sections"
-        window.subtitle = "PowerPoint section footers"
-        window.minSize = NSSize(width: 850, height: 620)
+        window.subtitle = "Scientific slide editor"
+        window.minSize = NSSize(width: 720, height: 500)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
-        window.setFrameAutosaveName("SlideSectionsMainWindow")
+        window.setFrameAutosaveName(autosaveName)
+        // A saved frame may belong to a larger or disconnected display.
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame, !visible.contains(window.frame) {
+            var frame = window.frame
+            frame.size.width = min(frame.width, visible.width)
+            frame.size.height = min(frame.height, visible.height)
+            frame.origin.x = max(visible.minX, min(frame.minX, visible.maxX - frame.width))
+            frame.origin.y = max(visible.minY, min(frame.minY, visible.maxY - frame.height))
+            window.setFrame(frame, display: false)
+        }
         window.backgroundColor = NSColor(calibratedRed: 0.969, green: 0.973, blue: 0.957, alpha: 1)
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.userContentController.addUserScript(WKUserScript(source: "window.slideSectionsNative = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        webView = WKWebView(frame: content, configuration: configuration)
-        webView.autoresizingMask = [.width, .height]
+        // The restored window can differ from the initial 1280 × 850 content rect.
+        // Pin the editor to the real content area, including after zoom and resize.
+        let host = window.contentView!
+        webView = WKWebView(frame: host.bounds, configuration: configuration)
+        webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isHidden = true
-        window.contentView?.addSubview(webView)
+        host.addSubview(webView)
         loadingLabel = NSTextField(labelWithString: "Starting Slide Sections…")
         loadingLabel.font = .systemFont(ofSize: 18, weight: .medium)
         loadingLabel.alignment = .center
@@ -47,18 +66,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         progress = NSProgressIndicator()
         progress.style = .spinning
         progress.translatesAutoresizingMaskIntoConstraints = false
-        window.contentView?.addSubview(loadingLabel)
-        window.contentView?.addSubview(progress)
+        host.addSubview(loadingLabel)
+        host.addSubview(progress)
         NSLayoutConstraint.activate([
-            loadingLabel.centerXAnchor.constraint(equalTo: window.contentView!.centerXAnchor),
-            loadingLabel.centerYAnchor.constraint(equalTo: window.contentView!.centerYAnchor),
+            webView.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: host.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            loadingLabel.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+            loadingLabel.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             progress.centerXAnchor.constraint(equalTo: loadingLabel.centerXAnchor),
             progress.bottomAnchor.constraint(equalTo: loadingLabel.topAnchor, constant: -18)
         ])
         progress.startAnimation(nil)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        startEngine()
     }
 
     func setupMenus() {
@@ -84,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         main.addItem(editRoot)
         let edit = NSMenu(title: "Edit")
         editRoot.submenu = edit
-        edit.addItem(withTitle: "Undo Section Change", action: #selector(undoSection), keyEquivalent: "z")
+        edit.addItem(withTitle: "Undo Change", action: #selector(undoSection), keyEquivalent: "z")
         edit.addItem(.separator())
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
@@ -108,14 +128,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     @objc func showAbout() {
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "Slide Sections",
-            .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1",
-            .version: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "2",
-            .credits: NSAttributedString(string: "Select slides. Name sections. Export an editable PowerPoint.\nEverything is processed on this Mac.")
+            .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.0",
+            .version: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "6",
+            .credits: NSAttributedString(string: "Edit figures, click builds and section footers.\nEverything is processed on this Mac.")
         ])
     }
     @objc func openPresentation() { webView.evaluateJavaScript("document.getElementById('file')?.click()") }
     @objc func exportPresentation() { webView.evaluateJavaScript("document.getElementById('export')?.click()") }
-    @objc func undoSection() { webView.evaluateJavaScript("document.getElementById('undo')?.click()") }
+    @objc func undoSection() { webView.evaluateJavaScript("if(document.activeElement?.matches('input,textarea') && document.queryCommandEnabled('undo')) document.execCommand('undo'); else document.getElementById('undo')?.click()") }
 
     func findPython() -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -228,18 +248,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
-        panel.title = "Open a PowerPoint or section setup"
+        panel.title = "Open a PowerPoint, project or figure"
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [UTType(filenameExtension: "pptx") ?? .data, .json]
+        panel.allowedContentTypes = [UTType(filenameExtension: "pptx") ?? .data, .json, .png, .jpeg]
         panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.urls : nil) }
     }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         let panel = NSSavePanel()
         let safeName = URL(fileURLWithPath: suggestedFilename).lastPathComponent
-        panel.title = "Save " + (safeName.hasSuffix(".json") ? "Section Setup" : "PowerPoint")
+        panel.title = "Save " + (safeName.hasSuffix(".json") ? "Editing Project" : "PowerPoint")
         panel.nameFieldStringValue = safeName
         panel.canCreateDirectories = true
         let ext = URL(fileURLWithPath: safeName).pathExtension

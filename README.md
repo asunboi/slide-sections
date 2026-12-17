@@ -1,10 +1,10 @@
 # Slide Sections
 
-A local PowerPoint footer builder. Select slides, name each section, and export a new `.pptx` with one circle per slide, a filled circle for the current slide, and pale labels for the other sections.
+Slide Sections 2 is a local scientific slide editor for macOS. Open a PowerPoint presentation, step through its animation builds, adjust figures and text, and export an editable copy. The section footer builder is available in the same window.
 
 [Download the Mac app](https://github.com/asunboi/slide-sections/releases/latest) · [Browse releases](https://github.com/asunboi/slide-sections/releases)
 
-Supports independent projects within one presentation, compact section spacing, template-aware footer placement, and automatic logo / slide-number defaults. All presentation processing happens locally.
+This checkout contains the editor. Older GitHub releases may contain only the footer builder. All presentation processing happens locally.
 
 ## Start
 
@@ -20,13 +20,34 @@ python3 app.py
 
 The browser opens at `http://127.0.0.1:8765`. If that port is busy, the app chooses a nearby port and prints its address. Python 3.9 or newer is sufficient; there are no required Python packages, npm packages, cloud services, or API keys.
 
-The prebuilt native app supports Apple Silicon and macOS 13 or newer. Python 3.9+ must be installed separately. Local LibreOffice and Poppler are optional for thumbnails. The app bundle includes its interface and footer engine, so moving it does not depend on the source folder. The release is ad hoc signed, not Developer ID notarized; you can also build the app from source using the instructions below.
+The prebuilt native app supports Apple Silicon and macOS 13 or newer. Python 3.9+ must be installed separately. Local LibreOffice and Poppler enable thumbnails and rendered previews. The app bundle includes the interface and editing engine, so moving it does not depend on the source folder. The release is ad hoc signed, not Developer ID notarized; you can also build the app from source using the instructions below.
 
-Native keyboard shortcuts: Command-O opens a PowerPoint, Command-S exports, and Command-Q quits. The on-screen **Open PowerPoint** and **Export .pptx** buttons do the same jobs.
+The toolbar stays at the top as you scroll. Click **Export .pptx** to save a new copy. In the Mac app you can also press **Command-S** or choose **File → Export PowerPoint…**. Command-O opens a presentation and Command-Q quits.
 
-## Use
+## Edit slides
 
-1. Open a `.pptx` file, drag it onto the page, or try the sample deck.
+Choose **Try the sample deck** to open slide 3 with two native charts and two animation clicks. The data is illustrative.
+
+1. Switch between **Start**, **Click 1**, and **Click 2**. Select **All layers** to see the complete slide at once. The views share the original PowerPoint objects. Changing the title once changes every view. Each slide still counts once for navigation and slide numbers.
+2. Select on the canvas or in **Layers** in the inspector. Shift-click to add or remove a selection. Drag to move, use the green corner to resize, or enter exact dimensions in points. Arrow keys nudge by one point, Shift by ten. Escape clears selection. With nothing selected, left and right step through builds and up and down change slides.
+3. Select both charts and choose **Match frames** to copy the first chart’s top and dimensions, then **Match Y range** to use a common numeric range. **Side by side** places objects in selection order. Save the selection under **My layouts**. Select the same number of objects in another slide and apply the layout. Layouts store relative frame positions, sizes, and optional text and chart styles in local web storage. A single-object layout keeps its destination position by default.
+4. Try **Edit data** on a chart. Change a value, then check **Preview**. New line and column charts accept tab-separated Excel rows or simple unquoted comma-separated data. Include a header row, category labels, and one or more numeric columns. Each new chart includes a native embedded Excel sheet.
+5. Choose **Text** on Click 1 to insert an editable annotation. Set **Hide on** to Click 2 for a one-click note. Existing entrance and exit effects are kept on their original targets. Static objects can be assigned an entrance or exit, including a new click at the end. Slide copies are never needed.
+6. Add a PNG or JPEG, replace an existing picture in place, crop its edges in percent, or add an editable credit. Hold Option while dragging an image corner to change its aspect ratio. **Source notes** can store plotting code or a file reference with the project. Code is never executed. To refresh a plot, regenerate it in the original tool and choose **Replace image**.
+7. Click **Save project** to download the edit instructions and footer settings. To resume, open the same original PowerPoint, then choose **Load project**. The project checks the file fingerprint before applying edits. It can include image data, source notes, and other private edits. Store it alongside your original. Changes are also cached in local browser storage when space allows. Keep a saved project for important work.
+8. Choose **Export .pptx** for a new deck. Reopen that deck in PowerPoint or treat it as a new input. Changes in two separately edited copies are not automatically merged. To preserve existing footers exactly, turn off **Apply section footers on export** under **Section footers**.
+
+### Editing coverage
+
+The canvas is a fast layout approximation. It reads common native text boxes, shapes, groups, raster pictures, and charts. The slide list uses the original thumbnails. **Preview** renders the edited click view locally with LibreOffice when available. Masters, complex formatting, connectors, rotated groups, chart styling and unrecognized diagram or image types may look different on the canvas. Check the export in PowerPoint before presenting.
+
+The editor projects the main click sequence to whole-object visibility. Motion, emphasis, media, interactive triggers, paragraph and sub-object effects retain PowerPoint timing but are not simulated precisely. Replacing text can affect rich run boundaries and text-range animations. Imported animation timing remains under PowerPoint control. Select static objects or create annotations for new reveal and hide effects.
+
+Standard single-plot line, column/bar, area and scatter charts have style controls. Some charts support numeric edits to existing Y series with direct columns of numeric constants in embedded XLSX workbooks or literal values. External links, formulas, special ranges and missing data can require editing in Excel. Pasted images have no underlying chart data. Replacing an image can leave its old bytes in the PowerPoint package. Hiding an object also keeps its content. Neither action redacts a file.
+
+## Section footers
+
+1. Open a `.pptx` and choose **Section footers**.
 2. Click slides to select them. Shift-click selects a range. You can also type `1–5, 8, 10–12` into **Select a range**.
 3. Enter a section name, such as **Motivation**, and choose **Create section**. Five selected slides produce five dots.
 4. Repeat for the other sections. **Edit slides / name** lets you revise a section. Selecting slides already assigned elsewhere moves them into the section you save. **Undo last change** reverses section or appearance changes.
@@ -45,7 +66,9 @@ A reset belongs to its slide boundary, so subdividing or renaming an imported se
 
 ## Appearance and editing
 
-Open **Footer appearance** to change the font, label and dot sizes, spacing, colors, side margin, footer height, and bottom inset. Sections are packed from the left: each starts immediately after the previous section's label or dots, plus **Section spacing** (18 pt by default). They are not stretched to fill the slide width. Arial and the dark/pale style in the reference are the defaults. Oversized layouts show a fit message for the affected project and block export until adjusted.
+Open **Footer appearance** to change the font, sizes, spacing, colors, side margin, footer height, and bottom inset. **Label-to-dot gap** sets the vertical distance from the bottom of the section name's text box to the top of the dots. The default is 6 pt. Try 2 pt for a tighter layout or 0 pt to remove the extra space. The current section appears beside the controls so you can see the change as you type. If the dots would extend outside the footer, a message shows how much height they need.
+
+**Dot spacing** sets the horizontal gap between dots. **Section spacing** sets the space between neighboring sections, 18 pt by default. The sections start at the left and follow each other in slide order.
 
 The default matches the supplied Scripps example: a footer about **41.86 pt high**, **0 pt bottom inset**, transparent background, the original logo at bottom left, and an Arial 12 pt slide number at bottom right. When a deck has an existing footer line, the app measures its position and uses that footer height. Navigation starts after the logo with a 12 pt gap and stops before the number area. A solid background, if enabled, covers only that navigation area.
 
@@ -53,7 +76,9 @@ The default matches the supplied Scripps example: a footer about **41.86 pt high
 
 Use **Footer appearance → Use template defaults** to restore this setup. Old saved setups using the former stock 48 pt height / 8 pt inset are upgraded automatically; customized geometry is retained. Manually drawn navigation footers, logos flattened into a background, and elements nested inside arbitrary groups are not automatically identified. Preview those decks before exporting.
 
-Labels and circles are ordinary editable PowerPoint shapes, grouped together under the object name `SlideSections.footer.v1`. You can move the group or ungroup it in PowerPoint. Reopening an exported deck in this app restores its setup. Subsequent exports replace the app's footer instead of duplicating it. Slide IDs are used to remap saved assignments when slides are reordered or deleted in PowerPoint; newly inserted slides remain unassigned. Duplicating a slide creates a new ID, so assign that copy explicitly. If all generated footer groups are deleted or ungrouped manually, use a saved setup file to restore the configuration.
+**Lock footer on export** is on by default. On each slide, the app places all the shapes it creates in one native PowerPoint group named `SlideSections.footer.v1`. This includes labels, dots, and any new rule, background, logo, or slide number. The group lock prevents accidental selection, movement, resizing, rotation, and ungrouping in editors that support PowerPoint locks. Existing slide and master elements remain in their original locations, outside the group. To edit the shapes directly, turn off **Lock footer on export** and export another copy. The shapes stay grouped.
+
+Reopening an exported deck in this app restores its setup, including the gap and lock settings. Subsequent exports replace the app's footer instead of duplicating it. Slide IDs are used to remap saved assignments when slides are reordered or deleted in PowerPoint. Newly inserted slides remain unassigned. Duplicating a slide creates a new ID, so assign that copy explicitly. If all generated footer groups are deleted or ungrouped manually, use a saved setup file to restore the configuration.
 
 **Save section setup** downloads a reusable JSON file. **Load section setup** applies one to the open deck and checks its slide count. Setup JSON uses slide numbers, so use it with the same slide order. Section settings are also saved in this browser for the same input file; the presentation itself is not stored in browser storage.
 
@@ -64,6 +89,35 @@ The app uses local LibreOffice and Poppler when available to render slide thumbn
 If the renderer is absent or cannot render a deck, slide numbers, titles, and text outlines remain available. Footer creation and export still work. Rendered previews can differ from PowerPoint for unusual fonts, animations, and effects; check the exported deck in PowerPoint before presenting. The standalone footer preview uses estimated font metrics, so unusually wide custom fonts may need additional spacing.
 
 ## Command-line use
+
+Agents and scripts can use the same editing engine as the interface. These commands inspect a slide and apply a full project, respectively.
+
+```sh
+python3 app.py --input talk.pptx --inspect 3
+python3 app.py --input talk.pptx --project talk-project.json --output talk-edited.pptx
+```
+
+The inspection returns the SHA-256 fingerprint, dimensions in points, PowerPoint shape IDs, object properties, and click events. Use the **actual IDs and fingerprint from this file**. In the example below, slide 3 contains title object 2 and native chart 12. The project edits those two objects and leaves the existing footer alone.
+
+```json
+{
+  "footers": false,
+  "workspace": {
+    "version": 1,
+    "fingerprint": "replace with the fingerprint from --inspect",
+    "slides": {
+      "3": {
+        "2": {"text": "The groups peak at different times", "bold": true},
+        "12": {"y": 188, "h": 230, "chart": {"min": 0, "max": 100, "colors": {"0": "#286452"}}}
+      }
+    }
+  }
+}
+```
+
+Use **Save project** to see other operations. New objects use an unused ID starting at `nextId`, an `add` type such as `text`, geometry `x, y, w, h` and optional `start` / `end` click numbers. Top-level coordinates are in slide points. Group children use local coordinates. An agent can also modify the JSON, then you can load it for review. There is no embedded AI service.
+
+### Footer-only projects
 
 Save a section setup in the interface, then run:
 
@@ -81,7 +135,7 @@ The output must be a new path. Example setup:
     {"name": "Results", "slides": [7, 8, 9]},
     {"name": "Summary", "slides": [10]}
   ],
-  "style": {"font": "Arial", "fontSize": 14, "dotSize": 5}
+  "style": {"font": "Arial", "fontSize": 14, "dotSize": 5, "labelDotGap": 6, "lockFooter": true}
 }
 ```
 
@@ -91,18 +145,18 @@ Omitted style fields use the defaults. Omit `resetAt` or use an empty list for o
 
 - Standard, unencrypted `.pptx` files; up to 1,000 slides and 150 MB compressed / 800 MB expanded. Legacy `.ppt`, macro-enabled `.pptm`, and Strict Open XML are not supported.
 - The app listens only on the loopback address and loads no external scripts, fonts, or services. Uploaded files and render copies stay on this computer. Temporary copies are removed on a normal shutdown.
-- The source ZIP package is copied, and only slide XML receiving or losing a managed footer is rewritten. Slide masters, layouts, notes, existing media, and charts are copied with their original bytes. Adding a missing logo adds one shared image, an image relationship for each affected slide, and a PNG content type when needed; existing relationships are retained. Existing slide objects remain in place. Digitally signed files should be re-signed after any edit.
+- The editor patches the necessary XML parts and copies untouched package contents. Slide masters, layouts and notes are preserved. Chart data edits can update an embedded workbook. Adding images or charts adds package parts and relationships. Digitally signed files should be re-signed after edits.
 - Shape groups use [PowerPoint's native Open XML group shape format](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.presentation.groupshape).
 - Validation covers package preservation, five-dot/current-dot behavior, noncontiguous selections, 4:3 dimensions, XML escaping, overflow, repeated export, and restoration after slide reordering.
 
 Run the regression checks with:
 
 ```sh
-python3 -m unittest -v test_deck.py test_template.py
+python3 -m unittest -v test_deck.py test_template.py test_studio.py
 node test_sections.cjs
 ```
 
-Files: `app.py` is the local server and CLI; `deck.py` is the PPTX engine; `static/` contains the interface; `test_deck.py` contains the regression checks.
+The local server and CLI live in `app.py`. See `studio.py` for object changes, `builds.py` for animation views, `plots.py` for chart data, `deck.py` for footer logic, and `static/` for the interface.
 
 ## Rebuild the Mac app
 

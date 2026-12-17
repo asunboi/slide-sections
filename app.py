@@ -20,7 +20,8 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from deck import Deck, DEFAULT_STYLE, demo_deck, export_deck, preview_svg, validate_config, validate_layouts
+from deck import Deck, DEFAULT_STYLE, export_deck, preview_svg, validate_config, validate_layouts
+from studio import example, image_for, inspect_slide, export_project, proof_copy, apply_workspace
 
 ROOT = Path(__file__).resolve().parent
 SESSIONS = {}
@@ -71,6 +72,22 @@ def render_slides(session):
     except Exception:
         session['renderStatus'] = 'unavailable'
         session['renderMessage'] = 'Slide rendering was unavailable. You can still select by slide number and title, preview the footer, and export.'
+
+
+def render_proof(data):
+    office, ppm = binary('soffice'), binary('pdftoppm')
+    if not office or not ppm:
+        raise ValueError('Install LibreOffice and Poppler for rendered previews. Editing and export still work.')
+    with tempfile.TemporaryDirectory(dir=TEMP) as tmp:
+        source = Path(tmp) / 'proof.pptx'
+        source.write_bytes(data)
+        with RENDER_LOCK:
+            subprocess.run([office, '-env:UserInstallation=' + (Path(tmp) / 'profile').as_uri(),
+                            '--headless', '--convert-to', 'pdf', '--outdir', tmp, str(source)],
+                           capture_output=True, timeout=150, check=True)
+        subprocess.run([ppm, '-png', '-singlefile', '-scale-to', '1550', str(source.with_suffix('.pdf')),
+                        str(source.with_suffix(''))], capture_output=True, timeout=60, check=True)
+        return source.with_suffix('.png').read_bytes()
 
 
 def new_session(data, filename):
@@ -136,6 +153,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urllib.parse.urlparse(self.path).path
         static = {'/': ('index.html', 'text/html; charset=utf-8'),
+                  '/studio.css': ('studio.css', 'text/css; charset=utf-8'),
+                  '/studio.js': ('studio.js', 'text/javascript; charset=utf-8'),
+                  '/canvas.js': ('canvas.js', 'text/javascript; charset=utf-8'),
                   '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                   '/section-model.js': ('section-model.js', 'text/javascript; charset=utf-8'),
                   '/style.css': ('style.css', 'text/css; charset=utf-8')}
@@ -145,7 +165,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/health':
             return self.send({'ok': True})
         if path == '/api/demo-file':
-            return self.send(demo_deck(), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', filename='sample-deck.pptx')
+            return self.send(example(), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', filename='sample-deck.pptx')
+        image = re.fullmatch(r'/api/image/([A-Za-z0-9_-]+)/(\d+)/(\d+)', path)
+        if image:
+            session = SESSIONS.get(image[1])
+            if session and 1 <= int(image[2]) <= len(session['deck'].slides):
+                data, mime = image_for(session['deck'], int(image[2]), int(image[3]))
+                if data:
+                    return self.send(data, mime)
+            return self.send({'error': 'Picture unavailable.'}, status=404)
         match = re.fullmatch(r'/api/deck/([A-Za-z0-9_-]+)/(status|thumb/(\d+))', path)
         if match:
             with LOCK:
@@ -174,13 +202,25 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Choose a PowerPoint .pptx file.')
                 return self.send(new_session(data, name))
             if path == '/api/demo':
-                return self.send(new_session(demo_deck(), 'sample-deck.pptx'))
+                return self.send(new_session(example(), 'sample-deck.pptx'))
             payload = json.loads(data)
             with LOCK:
                 session = SESSIONS.get(payload.get('id'))
             if not session:
                 return self.send({'error': 'This session expired. Open the presentation again.'}, status=404)
             deck = session['deck']
+            if path == '/api/slide':
+                return self.send(inspect_slide(deck, payload.get('current')))
+            if path == '/api/validate-edits':
+                apply_workspace(deck, payload['workspace'])
+                return self.send({'ok': True})
+            if path == '/api/proof':
+                raw = proof_copy(deck, payload['config'], payload['current'], payload.get('step'))
+                return self.send(render_proof(raw), 'image/png')
+            if path == '/api/export':
+                result = export_project(deck, payload['config'])
+                name = Path(deck.filename).stem + '-edited.pptx'
+                return self.send(result, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', filename=name)
             config = validate_config(payload.get('config'), len(deck.slides), deck.width, deck.height)
             if path == '/api/preview':
                 validate_layouts(config, deck.width, deck.height, deck.footer_assets)
@@ -190,10 +230,6 @@ class Handler(BaseHTTPRequestHandler):
                 assets = deck.footer_assets[current-1]
                 return self.send(dict(config=config, svg=preview_svg(config, deck.width, deck.height, current, assets=assets),
                                       footer=preview_svg(config, deck.width, deck.height, current, crop=True, assets=assets)))
-            if path == '/api/export':
-                result = export_deck(deck, config)
-                name = Path(deck.filename).stem + '-sections.pptx'
-                return self.send(result, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', filename=name)
             return self.send({'error': 'Not found.'}, status=404)
         except (ValueError, KeyError, TypeError) as exc:
             return self.send({'error': str(exc)}, status=400)
@@ -208,9 +244,17 @@ def main():
     parser.add_argument('--ready-file', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--parent-pid', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--input', type=Path, help='CLI: source PPTX')
-    parser.add_argument('--project', type=Path, help='CLI: section project JSON saved in the interface')
+    parser.add_argument('--project', type=Path, help='CLI: editing project JSON saved in the interface')
+    parser.add_argument('--inspect', type=int, metavar='SLIDE', help='CLI: print a slide’s objects, builds and file fingerprint as JSON')
     parser.add_argument('--output', type=Path, help='CLI: new PPTX output path')
     args = parser.parse_args()
+    if args.inspect is not None:
+        if not args.input:
+            parser.error('--inspect requires --input')
+        deck = Deck(args.input.read_bytes(), args.input.name)
+        print(json.dumps(dict(fingerprint=deck.info()['fingerprint'], width=deck.width, height=deck.height,
+                              slideCount=len(deck.slides), **inspect_slide(deck, args.inspect)), ensure_ascii=False, indent=2))
+        return
     if any((args.input, args.project, args.output)):
         if not all((args.input, args.project, args.output)):
             parser.error('CLI mode needs --input, --project, and --output.')
@@ -222,7 +266,9 @@ def main():
         project = json.loads(args.project.read_text())
         if 'slideCount' in project and project['slideCount'] != len(deck.slides):
             parser.error('The project slide count does not match the presentation.')
-        args.output.write_bytes(export_deck(deck, project))
+        data = export_project(deck, project)
+        with args.output.open('xb') as f:
+            f.write(data)
         print(f'Saved {args.output}')
         return
     server = None
